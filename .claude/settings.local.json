@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "WebFetch(domain:web.archive.org)",
+      "WebFetch(domain:www.coladepez.com)",
+      "WebFetch(domain:lab-rsi.com)"
+    ]
+  }
+}
