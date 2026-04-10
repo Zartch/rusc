@@ -3,3 +3,7 @@
 .idea/*
 
 *sqlite3
+
+__pycache__/
+*.pyc
+*.pyo
