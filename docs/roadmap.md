@@ -21,16 +21,16 @@ El MVP está implementado. Incluye:
 
 ---
 
-## Fase 1 — Refinamiento de Funcionalidades 🔄 (en curso)
+## Fase 1 — Refinamiento de Funcionalidades ✅ (completado)
 
-Mejoras y ajustes sobre el núcleo existente. Commits recientes apuntan a:
+Mejoras y ajustes sobre el núcleo existente:
 
 - [x] Etiquetas de xzona excluidas de la creación de recurso
 - [x] Título de nuevo debate
 - [x] Descripción en fichas
 - [x] Clarificación del flujo de creación de recurso
-- [ ] Revisión de cobertura de tests (`test_post.py`, `test_recurs.py`)
-- [ ] Documentación de vistas y formularios de cada módulo en `docs/`
+- ~~Revisión de cobertura de tests~~ → absorbido en Fase 2.0 (cada caso de uso migrado incluye sus tests)
+- ~~Documentación de vistas y formularios~~ → absorbido en Fase 2.0 (documentar vista actual como paso previo a cada migración)
 
 ---
 
@@ -41,6 +41,8 @@ Las decisiones de diseño están tomadas (ver `vision.md` § Primitivos Conceptu
 ### 2.0 Refactor a Arquitectura por Capas (Strangler Fig) 🏗️
 
 **Precede a 2.1–2.5.** Añadir ciclo de vida, `DocumentoCelda`, tesauro LLM, etc. sobre views ya sucias significaría empeorar la deuda técnica. Primero se establece la capa, después se construyen las nuevas features dentro de ella. Ver `arquitectura.md` § Arquitectura por Capas y `auditoria_logica_vistas.md` para el diagnóstico completo.
+
+**Definición de "hecho" por caso de uso migrado:** cada migración incluye (1) documentación de la vista/módulo actual en `docs/`, (2) caso de uso en la nueva arquitectura, y (3) tests unitarios del dominio sin Django. Tests y docs que antes estaban en Fase 1 se absorben aquí como parte integral de cada tarea.
 
 - [ ] **2.0.1** Crear estructura de carpetas: `domain/`, `aplicacion/`, `infraestructura/`, `presentacion/`
 - [ ] **2.0.2** Definir interfaces base del dominio (`Protocol`/`ABC` para repositorios) y convención de entidades Pydantic
@@ -142,11 +144,12 @@ Una vez todo lo anterior esté estable. Ver `vision.md` § Visión de Futuro.
 ## Dependencias entre Fases
 
 ```
-Fase 0 ✅ → Fase 1 → Fase 2 → Fase 3 → Fase 4 → Fase 6
-                        ↓        ↑
-                     Fase 5 ─────┘
+Fase 0 ✅ → Fase 1 ✅ → Fase 2 → Fase 3 → Fase 4 → Fase 6
+                          ↓        ↑
+                       Fase 5 ─────┘
 ```
 
+- **Fase 1** completada; sus pendientes (tests + docs) absorbidos en Fase 2.0.
 - **Fase 2** (diseño conceptual) precede a todo lo técnico: define qué modelos hay que migrar.
 - **Fase 3** (seguridad) es bloqueante para cualquier despliegue.
 - **Fase 5** (modernización Django) puede ejecutarse en paralelo a Fase 4 una vez terminada la 2.
