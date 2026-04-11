@@ -52,3 +52,4 @@ Cuándo no hace falta doc: cambios puramente de estilo, correcciones de typos, o
 | docs/arquitectura.md         | Estructura de carpetas, patrones, flujo de datos, tecnologías  |
 | docs/roadmap.md              | Fases de desarrollo con hitos                                  |
 | docs/problemas_conocidos.md  | Bugs activos y deuda técnica                                   |
+| docs/caso_uso_crear_post_con_recursos.md | Caso de uso CrearPostConRecursos: flujo, dependencias, decisiones |
