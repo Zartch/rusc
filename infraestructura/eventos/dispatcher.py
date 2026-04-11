@@ -6,9 +6,9 @@ from domain.eventos.base import DomainEvent
 
 class EventDispatcher:
     def __init__(self):
-        self._handlers: dict[Type[DomainEvent], list[Callable]] = defaultdict(list)
+        self._handlers: dict[Type[DomainEvent], list[Callable[[DomainEvent], None]]] = defaultdict(list)
 
-    def registrar(self, tipo_evento: Type[DomainEvent], handler: Callable) -> None:
+    def registrar(self, tipo_evento: Type[DomainEvent], handler: Callable[[DomainEvent], None]) -> None:
         self._handlers[tipo_evento].append(handler)
 
     def publicar(self, evento: DomainEvent) -> None:
