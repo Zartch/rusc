@@ -16,54 +16,32 @@ from xarxa.recurs.models import Recurs
 
 
 def forum(request):
-    #ToDo https://docs.djangoproject.com/en/1.8/topics/http/middleware/
-    cela= get_cela(request)
-    formEtqs = newEtiquetaForm(request.POST or None, request= request)
-    #Filtrem els posts a aparèixer i utilitzem el manager pq afegeixi la columna on es dona el nºtotal de vots
-    posts = Post.with_votes.get_queryset().filter(pare=None, cela = cela.pk).exclude(moderacio='R') #.filter(recurs=None).order_by('-rank_score')
-    #Generem la queryset on es recullen tots els vots del passat i la tornem llistat de nombres
-    #això ens serveix per saber si l'usuari ha votat abans o no al post en concret
-    if not request.user.is_anonymous():
-        voted = Vote.objects.filter(voter=request.user)
-        voted = voted.values_list('post_id', flat=True)
-    else:
-        voted= []
-    #formulari per a afegir etiquetes a qualsevol post encara que no sigui propi
+    cela = request.celda
+    if cela is None:
+        return redirect('auth_login')
+    formEtqs = newEtiquetaForm(request.POST or None, request=request)
+    posts = Post.with_votes.get_queryset().filter(pare=None, cela=cela.pk).exclude(moderacio='R')
+
     if formEtqs.is_valid():
         etqlist = request.POST.getlist('etiquetes', 0)
         pstlist = request.POST.getlist('post', 0)
-        #le añadimos los tags al objeto una vez salvado
         if type(etqlist) is list:
             if len(etqlist) > 0:
-                #Los tags que ya estaban en DB
-                for etiqueta in etqlist:
-                    try:
-                        objEtq = Etiqueta.objects.filter(pk=etiqueta,cela=cela).first()
-                    except ValueError:
-                        objEtq = None
-                    #afegim la seguent comprovacio pq si l'etiqueta valia com a pk (...si era un numero) petaba
-                    if not objEtq:
-                    #creem etiqueta y la afegim al recurs
-                        objEtq = Etiqueta.objects.create(nom= etiqueta,cela=cela)
-                    objPst = Post.objects.filter(pk=pstlist[0],cela=cela).first()
-                    objPst.etiquetes.add(objEtq)
+                from domain.etiqueta.servicios import obtener_o_crear_etiquetas
+                from infraestructura.django.repositorios.etiqueta_repo import DjangoEtiquetaRepository
+                etiqueta_ids = obtener_o_crear_etiquetas(etqlist, cela.pk, DjangoEtiquetaRepository())
+                objPst = Post.objects.filter(pk=pstlist[0], cela=cela).first()
+                objPst.etiquetes.add(*etiqueta_ids)
         formEtqs.data.clear()
 
-    return render(request, "forum.html", {'posts': posts,'formEtqs': formEtqs, 'voted':voted })
+    # 'voted' viene del context processor automáticamente
+    return render(request, "forum.html", {'posts': posts, 'formEtqs': formEtqs})
 
 def postView(request, pkpost):
-    # comentaris = Post.objects.filter(post = pkpost, pare = None)
-    cela= get_cela(request)
-    post = Post.with_votes.get_queryset().filter(pk=pkpost).exclude( moderacio='R').first()
+    post = Post.with_votes.get_queryset().filter(pk=pkpost).exclude(moderacio='R').first()
     root = post.get_root_object()
-    if not request.user.is_anonymous():
-        voted = Vote.objects.filter(voter=request.user)
-        voted = voted.values_list('post_id', flat=True)
-    else:
-        voted= []
-
-
-    return render(request, "post.html", {'post': post,'voted':voted, 'root':root})
+    # 'voted' viene del context processor
+    return render(request, "post.html", {'post': post, 'root': root})
 
 
 def postCreateView(request, pk=None):

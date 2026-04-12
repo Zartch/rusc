@@ -117,6 +117,7 @@ MIDDLEWARE_CLASSES = (
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'django.middleware.security.SecurityMiddleware',
+    'presentacion.middleware.celda_perfil.CeldaYPerfilMiddleware',
 )
 
 ROOT_URLCONF = 'rusc.urls'
@@ -139,6 +140,7 @@ TEMPLATES = [
                 'cela.context_processors.cela_context',
                 'rusc.context_processors.perfil_usuari',
                 'rusc.context_processors.mapa_xarxa',
+                'presentacion.context_processors.voted.voted_posts_ids',
             ],
         },
     },
