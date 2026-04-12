@@ -1,11 +1,20 @@
+from typing import Literal, Protocol
+
 from domain.moderacion.estados import EstadoModeracion
 from domain.moderacion.maquina_estados import transicionar
 from domain.moderacion.eventos import ContenidoAprobado, ContenidoRechazado
-from infraestructura.eventos.dispatcher import EventDispatcher
+from domain.eventos.dispatcher_protocol import IEventDispatcher
+
+
+class IContenidoModeradoRepository(Protocol):
+    def obtener_estado(self, content_type: str, object_id: int) -> EstadoModeracion: ...
+    def actualizar_estado(self, content_type: str, object_id: int, nuevo_estado: EstadoModeracion) -> None: ...
+    def agregar_comentario_moderacion(self, content_type: str, object_id: int, autor_id: int, texto: str) -> None: ...
+    def obtener_autor_id(self, content_type: str, object_id: int) -> int: ...
 
 
 class ModerarContenidoCasoDeUso:
-    def __init__(self, repo, dispatcher: EventDispatcher):
+    def __init__(self, repo: IContenidoModeradoRepository, dispatcher: IEventDispatcher):
         self._repo = repo
         self._dispatcher = dispatcher
 
@@ -14,7 +23,7 @@ class ModerarContenidoCasoDeUso:
         content_type: str,
         object_id: int,
         moderador_id: int,
-        accion: str,
+        accion: Literal['aprobar', 'rechazar'],
         motivo: str = '',
     ) -> None:
         estado_actual = self._repo.obtener_estado(content_type, object_id)
@@ -45,7 +54,7 @@ class ModerarContenidoCasoDeUso:
                 object_id=object_id,
                 moderador_id=moderador_id,
             ))
-        else:
+        elif nuevo_estado == EstadoModeracion.RECHAZADO:
             self._dispatcher.publicar(ContenidoRechazado(
                 content_type=content_type,
                 object_id=object_id,

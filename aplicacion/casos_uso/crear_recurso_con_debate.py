@@ -8,7 +8,7 @@ from domain.mensaje.repositorio import IMensajeRepository
 from domain.recurso.repositorio import IRecursoRepository
 from domain.etiqueta.repositorio import IEtiquetaRepository
 from domain.etiqueta.servicios import obtener_o_crear_etiquetas
-from infraestructura.eventos.dispatcher import EventDispatcher
+from domain.eventos.dispatcher_protocol import IEventDispatcher
 
 
 @dataclass
@@ -23,7 +23,7 @@ class CrearRecursoConDebateCasoDeUso:
         mensaje_repo: IMensajeRepository,
         recurso_repo: IRecursoRepository,
         etiqueta_repo: IEtiquetaRepository,
-        dispatcher: EventDispatcher,
+        dispatcher: IEventDispatcher,
     ):
         self._mensaje_repo = mensaje_repo
         self._recurso_repo = recurso_repo
@@ -45,7 +45,7 @@ class CrearRecursoConDebateCasoDeUso:
         titulo_debate = descripcion[:40] if descripcion else (url[:40] if url else 'Recurs')
         post_debate = Mensaje(
             titulo=titulo_debate,
-            texto=f'Discussio del recurs: \n {entradilla}',
+            texto=f'Discussió del recurs: {entradilla}',
             autor_id=autor_id,
             celda_id=celda_id,
         )

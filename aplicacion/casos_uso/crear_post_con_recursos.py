@@ -7,7 +7,9 @@ from domain.mensaje.repositorio import IMensajeRepository
 from domain.recurso.repositorio import IRecursoRepository
 from domain.etiqueta.repositorio import IEtiquetaRepository
 from domain.etiqueta.servicios import obtener_o_crear_etiquetas
-from infraestructura.eventos.dispatcher import EventDispatcher
+from domain.eventos.dispatcher_protocol import IEventDispatcher
+
+_MAX_TITULO_LEN = 40
 
 
 @dataclass
@@ -22,7 +24,7 @@ class CrearPostConRecursosCasoDeUso:
         mensaje_repo: IMensajeRepository,
         recurso_repo: IRecursoRepository,
         etiqueta_repo: IEtiquetaRepository,
-        dispatcher: EventDispatcher,
+        dispatcher: IEventDispatcher,
     ):
         self._mensaje_repo = mensaje_repo
         self._recurso_repo = recurso_repo
@@ -59,7 +61,7 @@ class CrearPostConRecursosCasoDeUso:
             self._mensaje_repo.agregar_etiquetas(mensaje_id, etiqueta_ids)
 
         # 4. Procesar recursos
-        recurso_ids_creados = []
+        recurso_ids = []
         for rec_data in (recursos or []):
             url = rec_data.get('url', '').strip()
             descripcion = rec_data.get('descripcion', '').strip()
@@ -69,20 +71,20 @@ class CrearPostConRecursosCasoDeUso:
             rec_id, fue_creado = self._recurso_repo.obtener_o_crear(
                 celda_id, descripcion, url,
             )
-            recurso_ids_creados.append(rec_id)
+            recurso_ids.append(rec_id)
 
             if fue_creado:
                 post_debate = Mensaje(
-                    titulo=url[:40],
-                    texto=f'Discussio del recurs: {descripcion}',
+                    titulo=url[:_MAX_TITULO_LEN],
+                    texto=f'Discussió del recurs: {descripcion}',
                     autor_id=autor_id,
                     celda_id=celda_id,
                 )
                 post_debate_id = self._mensaje_repo.guardar(post_debate)
                 self._recurso_repo.asignar_post_debate(rec_id, post_debate_id)
 
-        if recurso_ids_creados:
-            self._mensaje_repo.agregar_recursos(mensaje_id, recurso_ids_creados)
+        if recurso_ids:
+            self._mensaje_repo.agregar_recursos(mensaje_id, recurso_ids)
 
         # 5. Actualizar num_comments en ancestros si es respuesta
         if padre_id is not None:
@@ -100,5 +102,5 @@ class CrearPostConRecursosCasoDeUso:
 
         return ResultadoCrearPost(
             mensaje_id=mensaje_id,
-            recurso_ids=recurso_ids_creados,
+            recurso_ids=recurso_ids,
         )

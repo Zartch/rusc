@@ -65,7 +65,7 @@ def make_caso_uso():
 
 
 def test_crear_recurso_crea_post_debate():
-    caso, msg_repo, rec_repo, _ = make_caso_uso()
+    caso, msg_repo, rec_repo, dispatcher = make_caso_uso()
     resultado = caso.ejecutar(
         descripcion='Un PDF',
         url='https://example.com/doc.pdf',
@@ -76,6 +76,8 @@ def test_crear_recurso_crea_post_debate():
     assert resultado.recurso_id == 100
     assert resultado.post_debate_id == 1
     assert rec_repo._debate_asignado[100] == 1
+    assert len(dispatcher.eventos) == 1
+    assert dispatcher.eventos[0].es_raiz is True
 
 
 def test_crear_recurso_con_etiquetas():
