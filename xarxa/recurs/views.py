@@ -47,72 +47,53 @@ def zonaview(request,pkzona):
 
 def recursCreateView(request):
     idficha = request.REQUEST['ddl_ficha']
-    ficha = Ficha.objects.get(pk = idficha)
+    ficha = Ficha.objects.get(pk=idficha)
     camposficha = ficha.campos.all()
     if not request.user.is_authenticated():
-            return redirect('auth_login')
-    cela= get_cela(request)
-    #https://docs.djangoproject.com/en/1.8/topics/http/file-uploads/
-    formRecurs = RecursForm(request.POST or None, request= request)
+        return redirect('auth_login')
+    cela = get_cela(request)
+    formRecurs = RecursForm(request.POST or None, request=request)
 
     if formRecurs.is_valid():
+        from django.db import transaction
+        from aplicacion.casos_uso.crear_recurso_con_debate import CrearRecursoConDebateCasoDeUso
+        from infraestructura.django.repositorios.mensaje_repo import DjangoMensajeRepository
+        from infraestructura.django.repositorios.recurso_repo import DjangoRecursoRepository
+        from infraestructura.django.repositorios.etiqueta_repo import DjangoEtiquetaRepository
+        from infraestructura.eventos.dispatcher import EventDispatcher
+
         data = formRecurs.cleaned_data
-        #handle_uploaded_file(request.FILES['file'])
+        etqlist = request.POST.getlist('etiquetes', [])
 
-        #creem el post del recurs
-        post_x = Post.objects.create(titol=data['descripcio'], autor = request.user,  text="Discussio del recurs: \n "+ data['entradilla'], cela=get_cela(request))
+        adjunto_path = None
+        adjunto_file = request.FILES.get('adjunt')
+        if adjunto_file:
+            from django.core.files.storage import default_storage
+            adjunto_path = default_storage.save(
+                f'documents/{adjunto_file.name}', adjunto_file,
+            )
 
-        try:
-            aj = request.FILES['adjunt']
-            rec = Recurs.objects.create(descripcio=data['descripcio'],
-                                        url=data['url'],
-                                        cela= cela,
-                                        autor=request.user,
-                                        adjunt=request.FILES['adjunt'],
-                                        post_debat = post_x)
+        caso_uso = CrearRecursoConDebateCasoDeUso(
+            mensaje_repo=DjangoMensajeRepository(),
+            recurso_repo=DjangoRecursoRepository(),
+            etiqueta_repo=DjangoEtiquetaRepository(),
+            dispatcher=EventDispatcher(),
+        )
 
-        except MultiValueDictKeyError:
-            rec = Recurs.objects.create(descripcio=data['descripcio'],
-                                        url=data['url'],
-                                        cela= cela,
-                                        autor=request.user,
-                                        post_debat = post_x)
-        #Associem el recurs al debat
-        post_x.recursos.add(rec)
-        post_x.save()
-
-        #Recollim les variables per a crear les etiquetes  asociales al recurs
-        #etqAdd = request.POST.get('etiquetes-autocomplete', 0)
-        etqlist = request.POST.getlist('etiquetes', 0)
-
-        #le añadimos los tags al objeto una vez salvado
-        if type(etqlist) is list:
-            if len(etqlist) > 0:
-                #Los tags que ya estaban en DB
-                for etiqueta in etqlist:
-                    try:
-                        objEtq = Etiqueta.objects.filter(pk=etiqueta,cela=cela).first()
-                    except ValueError:
-                        objEtq = None
-                    #afegim la seguent comprovacio pq si l'etiqueta valia com a pk (...si era un numero) petaba
-                    if not objEtq:
-                    #creem etiqueta y la afegim al recurs
-                        objEtq = Etiqueta.objects.create(nom= etiqueta,cela=cela)
-
-                    rec.etiquetes.add(objEtq)
-
-
-        # if len(etqAdd) > 0:
-        #     etqAdd = str.split(etqAdd, ",")
-        #     #Los tags que se tienen que añadir
-        #     for etiqueta in etqAdd:
-        #         objEtq, created = Etiqueta.objects.get_or_create(nom=etiqueta.strip(), cela=cela)
-        #         rec.etiquetes.add(objEtq)
-
+        with transaction.atomic():
+            caso_uso.ejecutar(
+                descripcion=data['descripcio'],
+                url=data['url'],
+                entradilla=data['entradilla'],
+                autor_id=request.user.pk,
+                celda_id=cela.pk,
+                adjunto_path=adjunto_path,
+                etiqueta_nombres_o_ids=etqlist if etqlist else None,
+            )
 
         notif_messages.add_message(request, notif_messages.INFO, "Has creat un nou recurs", 'success')
 
     return render(request, 'recurs/recurs_form.html',
-                  {'formRecurs': formRecurs, 'request':request, 'fichas':camposficha})
+                  {'formRecurs': formRecurs, 'request': request, 'fichas': camposficha})
 
 

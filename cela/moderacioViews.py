@@ -15,38 +15,88 @@ from xarxa.usuari.models import UserProfile, UserInfo
 
 
 
-#Vista per acceptar o rebutjar post, en cas de acceptació tornem a la mateixa pagina
-#En cas de negació enviém un missatge al usuari per tal de donar la explicació de per que rebutjem el post
-def acceptarRebutjarPost(request,pkpost, action):
+def acceptarRebutjarPost(request, pkpost, action):
+    from django.db import transaction
+    from aplicacion.casos_uso.moderar_contenido import ModerarContenidoCasoDeUso
+    from domain.moderacion.maquina_estados import TransicionInvalida
+    from domain.moderacion.eventos import ContenidoAprobado, ContenidoRechazado
+    from infraestructura.eventos.dispatcher import EventDispatcher
+
     cela = get_cela(request)
-    posts = Post.objects.filter(cela = cela).exclude(moderacio='A').exclude(moderacio='R')
+    posts = Post.objects.filter(cela=cela).exclude(moderacio='A').exclude(moderacio='R')
 
-    post = Post.objects.get(pk=pkpost)
+    dispatcher = EventDispatcher()
+    dispatcher.registrar(ContenidoAprobado, _handler_notificar_moderacion)
+    dispatcher.registrar(ContenidoRechazado, _handler_notificar_moderacion)
 
-    verb = 'Error'
-    descripcio= ""
-    if action == 'cancel':
-        text_rebutg =  request.POST.get('text') or None
-        user = request.user
-        if text_rebutg:
-            post.missModeracio.create(author = user, body = text_rebutg)
-            post.moderacio = 'R'
-            verb = 'Rebutjat'
-            descripcio = text_rebutg
-        else:
-            notif_messages.add_message(request, notif_messages.warning, "S'ha de indicar una raò per el rebutg del post", 'error')
-    elif action == 'OK':
-        post.moderacio = 'A'
-        verb = 'acteptat'
-        descripcio = post.text
+    repo = _DjangoContenidoModeradoRepo()
+    caso_uso = ModerarContenidoCasoDeUso(repo=repo, dispatcher=dispatcher)
 
-    #El usuari ha de rebre una notificació quan un missatge es creat al debat de moderació de un post
-    notify.send(request.user, recipient= post.autor, verb=u' '+verb+' ', action_object= post ,
-             description=  descripcio , target = post.cela)
+    if action == 'OK':
+        accion = 'aprobar'
+        motivo = ''
+    elif action == 'cancel':
+        accion = 'rechazar'
+        motivo = request.POST.get('text', '')
+    else:
+        notif_messages.add_message(request, notif_messages.INFO, "Acció no reconeguda", 'error')
+        return render(request, 'moderacio/mode_post.html', {'posts': posts})
 
-    post.save()
-    notif_messages.add_message(request, notif_messages.INFO, "Moderació realitzada", 'success')
-    return render(request, "moderacio/mode_post.html", {'posts':posts} )
+    try:
+        with transaction.atomic():
+            caso_uso.ejecutar(
+                content_type='post',
+                object_id=int(pkpost),
+                moderador_id=request.user.pk,
+                accion=accion,
+                motivo=motivo,
+            )
+        notif_messages.add_message(request, notif_messages.INFO, "Moderació realitzada", 'success')
+    except ValueError as e:
+        notif_messages.add_message(request, notif_messages.WARNING, str(e), 'error')
+    except TransicionInvalida as e:
+        notif_messages.add_message(request, notif_messages.WARNING, str(e), 'error')
+
+    return render(request, 'moderacio/mode_post.html', {'posts': posts})
+
+
+class _DjangoContenidoModeradoRepo:
+    """Adapter local — traduce el repo genérico a los modelos Django existentes."""
+
+    def obtener_estado(self, content_type, object_id):
+        from domain.moderacion.estados import EstadoModeracion
+        if content_type == 'post':
+            post = Post.objects.get(pk=object_id)
+            return EstadoModeracion(post.moderacio)
+        raise ValueError(f'content_type no soportado: {content_type}')
+
+    def actualizar_estado(self, content_type, object_id, nuevo_estado):
+        if content_type == 'post':
+            Post.objects.filter(pk=object_id).update(moderacio=nuevo_estado.value)
+
+    def agregar_comentario_moderacion(self, content_type, object_id, autor_id, texto):
+        if content_type == 'post':
+            from django.contrib.auth.models import User
+            post = Post.objects.get(pk=object_id)
+            user = User.objects.get(pk=autor_id)
+            post.missModeracio.create(author=user, body=texto)
+
+    def obtener_autor_id(self, content_type, object_id):
+        if content_type == 'post':
+            return Post.objects.get(pk=object_id).autor_id
+
+
+def _handler_notificar_moderacion(evento):
+    """Handler para eventos de moderación — notifica al autor del contenido."""
+    if evento.content_type == 'post':
+        from domain.moderacion.eventos import ContenidoAprobado
+        from django.contrib.auth.models import User
+        post = Post.objects.get(pk=evento.object_id)
+        moderador = User.objects.get(pk=evento.moderador_id)
+        verb = 'acteptat' if isinstance(evento, ContenidoAprobado) else 'Rebutjat'
+        descripcion = post.text if isinstance(evento, ContenidoAprobado) else evento.motivo
+        notify.send(moderador, recipient=post.autor, verb=verb,
+                    action_object=post, description=descripcion, target=post.cela)
 
 
 def peticioAcces(request):

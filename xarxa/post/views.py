@@ -67,185 +67,105 @@ def postView(request, pkpost):
 
 
 def postCreateView(request, pk=None):
-
     if not request.user.is_authenticated():
-            return redirect('auth_login')
+        return redirect('auth_login')
 
-    cela= get_cela(request)
-    perfilusuari, created =  UserProfile.objects.get_or_create(user=request.user, cela= cela)
+    cela = get_cela(request)
+    perfilusuari, created = UserProfile.objects.get_or_create(user=request.user, cela=cela)
 
-
-    #Inicialitzem les variables
     titol = ""
     reply_root = []
     etiquetes = []
 
     if pk:
-        # Bloc per que prengui el titol de el comentari al que respón
         re = "Re:"
         reply = get_object_or_404(Post, pk=pk)
-        titol = re + reply.titol        #Bloc per incloure les variables de Post al html per pintar el debat al que responem.
+        titol = re + reply.titol
         etiquetes = reply.etiquetes.values_list('pk', flat=True).all()
         reply_rootid = reply.get_root()
         reply_root = Post.objects.filter(pk=reply_rootid)
 
-    formPost = postForm(request.POST or None, initial={'titol': titol, 'etiquetes': etiquetes}, request= request)
+    formPost = postForm(request.POST or None, initial={'titol': titol, 'etiquetes': etiquetes}, request=request)
     formEtiqueta = etiquetaForm(request.POST or None)
     RecursFormSet = formset_factory(RecursForm, formset=BaseFormSet)
 
-
     if formPost.is_valid():
+        from django.db import transaction
+        from aplicacion.casos_uso.crear_post_con_recursos import CrearPostConRecursosCasoDeUso
+        from infraestructura.django.repositorios.mensaje_repo import DjangoMensajeRepository
+        from infraestructura.django.repositorios.recurso_repo import DjangoRecursoRepository
+        from infraestructura.django.repositorios.etiqueta_repo import DjangoEtiquetaRepository
+        from infraestructura.eventos.dispatcher import EventDispatcher
+        from domain.mensaje.eventos import MensajeCreado
 
+        dispatcher = EventDispatcher()
+        dispatcher.registrar(MensajeCreado, _handler_notificar_suscriptores)
 
-        f = formPost.save(commit=False)
+        caso_uso = CrearPostConRecursosCasoDeUso(
+            mensaje_repo=DjangoMensajeRepository(),
+            recurso_repo=DjangoRecursoRepository(),
+            etiqueta_repo=DjangoEtiquetaRepository(),
+            dispatcher=dispatcher,
+        )
 
-        #Recollim les variables per a crear les etiquetes  asociales al debat
-        etqAdd = request.POST.get('etiquetes-autocomplete', 0)
-        etqlist = request.POST.getlist('etiquetes', 0)
+        etqlist = request.POST.getlist('etiquetes', [])
+        recurs_formset = RecursFormSet(request.POST)
+        recursos_data = []
+        for recurs_form in recurs_formset:
+            if recurs_form.is_valid():
+                url = recurs_form.cleaned_data.get('url', '')
+                descripcion = recurs_form.cleaned_data.get('descripcio', '')
+                if url:
+                    recursos_data.append({'url': url.strip(), 'descripcion': descripcion.strip()})
 
-        # si responem a un comentari hem de afegir el pare
-        if pk:
-            comentari = get_object_or_404(Post, pk=pk)
-            f.pare = comentari
+        with transaction.atomic():
+            resultado = caso_uso.ejecutar(
+                titulo=formPost.cleaned_data['titol'],
+                texto=formPost.cleaned_data['text'],
+                autor_id=request.user.pk,
+                celda_id=cela.pk,
+                padre_id=pk,
+                etiqueta_nombres_o_ids=etqlist if etqlist else None,
+                recursos=recursos_data if recursos_data else None,
+            )
 
-            #a la espera de confirmar que no falla res i es poden borrar les seguents 2 linees:
-            # post = get_object_or_404(Post, pk=pk)
-            # f.post = post
-
-        if not request.user.is_authenticated():
-            return redirect('../../../../accounts/login')
-
-        f.autor = request.user
-        f.cela = cela
-
-        f.save()
+        if perfilusuari.tipusSubscripcio != 'X':
+            perfilusuari.subscriure(resultado.mensaje_id)
 
         notif_messages.add_message(request, notif_messages.INFO, "Has creat un nou post", 'success')
 
-        #si el usuario no tiene un tipo de subscripción restrictrivo le añadimos:
-        if (perfilusuari.tipusSubscripcio != 'X'):
-            perfilusuari.subscriure(f.pk)
-
-
-
-        #le añadimos los tags al objeto una vez salvado
-        if type(etqlist) is list:
-            if len(etqlist) > 0:
-                #Los tags que ya estaban en DB
-                for etiqueta in etqlist:
-                    try:
-                        objEtq = Etiqueta.objects.filter(pk=etiqueta,cela=cela).first()
-                    except ValueError:
-                        objEtq = None
-                    #afegim la seguent comprovacio pq si l'etiqueta valia com a pk (...si era un numero) petaba
-                    if not objEtq:
-                    #creem etiqueta y la afegim al recurs
-                        objEtq = Etiqueta.objects.create(nom= etiqueta,cela=cela)
-
-                    f.etiquetes.add(objEtq)
-
-
-        #Affegim els recursos
-        recurs_formset = RecursFormSet(request.POST)
-        #numerador per poder recuperar el formset de les etiquetes a afegir
-        numFormset = 0
-
-        for recurs_form in recurs_formset:
-            #nom del formset per a recuperar les etiqwuetes
-            nomFormset = 'form-'+numFormset.__str__()+'-etiquetes-autocomplete'
-            if recurs_form.is_valid():
-                url = recurs_form.cleaned_data.get('url',False)
-                descripcio = recurs_form.cleaned_data.get('descripcio',False)
-                etqlistFormSet = recurs_form.cleaned_data.get('etiquetes',False)
-
-                #Noves etiquetes o etiquetes sense haver fet correctament l'autocomplete
-                etqAddFormSet =request.POST.get(nomFormset, 0)
-
-                if url:
-                    #treiem el espais per evitar duplicats
-                    str.strip(url)
-                    if descripcio:
-                        str.strip(descripcio)
-
-                    #Creem o obtenim el recurs que s'ha introduit en el post
-                    rec, bool = Recurs.objects.get_or_create(cela = get_cela(request), descripcio=descripcio, url=url)
-
-                    #Associem el recurs al post
-                    f.recursos.add(rec)
-
-                    #Si el recurs s'ha creat i encara no existia creem el post del recurs
-                    # i l'associem al recurs per a saber quin post ha creat el recurs
-                    if bool:
-                        post_x = Post.objects.create(titol=rec.url, autor = request.user,  text="Discussio del recurs: "+ rec.descripcio, cela=get_cela(request))
-                        post_x.recursos.add(rec)
-                        rec.post_debat = post_x
-
-
-
-                    # #Creem o no el recurs, sempre volem afegir-li etiquetes al Recurs
-                    # #Associem les etiquetes del formset al recurs
-                    # for etq in etqlistFormSet:
-                    #     rec.etiquetes.add(etq)
-                    #
-                    # if len(etqAddFormSet) > 0:
-                    #     etqPerCrear = etqAddFormSet.split(',')
-                    #     #Los tags que se tienen que añadir
-                    #     for etiqueta in etqPerCrear:
-                    #         objEtq, created = Etiqueta.objects.get_or_create(nom=etiqueta.strip(), cela=cela)
-                    #         rec.etiquetes.add(objEtq)
-
-                    #Guardem els canvis a recurs
-                    rec.save()
-            #numerador per poder recuperar el formset de les etiquetes a afegir
-            numFormset = numFormset +1
-
-
-        #Enviem les notificacions als usuaris subscrits
-        if f.get_root() == f.pk:
-            verbn = 'creat'
-        else:
-            verbn = 'respost'
-
-        subscriptors = set()
-        subscriptors.update(f.get_subscriptors())
-        for usr in subscriptors:
-            notify.send(f.autor, recipient= usr, verb=u''+verbn+'', action_object=f,
-                 description=f.titol + "  (" + str(f.etiquetes.all())+")", target=f.cela)
-
-            #Enviem el mail als subscrits, que tinguin activada la opció del mail
-            up = UserProfile.objects.filter(user=usr, cela = f.cela).exclude(mailConf='N').first()
-            enviarMailPost(f,up.user.email)
-
-
-        #Un cop hem creat o respós a un comentari, redirigim a la pagina del debat
         if not pk:
-            returnpage = "/forum/post/" + str(f.pk)
+            return redirect('/forum/post/' + str(resultado.mensaje_id))
         else:
-            R = Recurs.objects.filter(post_debat = f.get_root())
-            if R.count() > 0 :
-                #Es un Debat de recurs, retornem a la pagina de recurs
-                returnpage = '/recurs/'+ str(R.first().pk)
+            R = Recurs.objects.filter(post_debat=reply_rootid)
+            if R.count() > 0:
+                return redirect('/recurs/' + str(R.first().pk))
             else:
-                #no es un debnat de recurs, retornem el debat
-                returnpage = '/forum/post/' + str(reply_rootid)
+                return redirect('/forum/post/' + str(reply_rootid))
 
-            #Recurs.objects.filter(post_debat)
-
-
-
-        return redirect(returnpage)
-
-    #Variable per a coneixer fins a quin punt ha de pintar el debat, si no existeix vol dir que estém creant un debat nou.
-    if pk == None:
+    if pk is None:
         pk = 0
     etqs = {}
-    etiquetas = Etiqueta.objects.filter(cela = cela)
+    etiquetas = Etiqueta.objects.filter(cela=cela)
     for etq in etiquetas:
         etqs[etq.nom] = etq.pk
 
     return render(request, 'post/post_form.html',
                   {'id_pare': int(pk), 'reply_root': reply_root, 'formPost': formPost,
-                   'formEtiqueta': formEtiqueta,'recurs_formset': RecursFormSet, 'etiquetas':etqs})
+                   'formEtiqueta': formEtiqueta, 'recurs_formset': RecursFormSet, 'etiquetas': etqs})
+
+
+def _handler_notificar_suscriptores(evento):
+    """Handler de MensajeCreado — notifica suscriptores via notify + email."""
+    post = Post.objects.get(pk=evento.mensaje_id)
+    verbn = 'creat' if evento.es_raiz else 'respost'
+    subscriptors = set(post.get_subscriptors())
+    for usr in subscriptors:
+        notify.send(post.autor, recipient=usr, verb=verbn, action_object=post,
+                    description=post.titol + '  (' + str(post.etiquetes.all()) + ')', target=post.cela)
+        up = UserProfile.objects.filter(user=usr, cela=post.cela).exclude(mailConf='N').first()
+        if up:
+            enviarMailPost(post, up.user.email)
 
 
 

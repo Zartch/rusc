@@ -135,27 +135,6 @@ class Post(models.Model):
         return particip
 
 
-def post_post_save(sender, instance, created, *args, **kwargs):
-    """Argument explanation:
-
-       sender - The model class. (MyModel)
-       instance - The actual instance being saved.
-       created - Boolean; True if a new record was created.
-
-       *args, **kwargs - Capture the unneeded `raw` and `using`(1.3) arguments.
-    """
-    if created==True: #aixo indica que l'objecte es nou, pq no ens interessa que passi per aqui despres de cada .save
-       #informem el camp numero de comentaris que penjen del post. cada vegada que es crea un post es suma 1 a tots els pares
-        paidre = instance
-        while paidre != None:
-            paidre = paidre.pare
-            if paidre:
-                paidre.num_comments = paidre.num_comments + 1
-                paidre.save()
-
-
-from django.db.models.signals import post_save
-post_save.connect(post_post_save, sender=Post)
 
 
 
