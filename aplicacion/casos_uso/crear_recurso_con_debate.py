@@ -41,7 +41,7 @@ class CrearRecursoConDebateCasoDeUso:
         adjunto_path: Optional[str] = None,
         etiqueta_nombres_o_ids: Optional[list[str]] = None,
     ) -> ResultadoCrearRecurso:
-        # 1. Crear post debate (titulo truncado a 40 chars para cumplir invariante)
+        # titulo truncado a 40 chars para respetar invariante de Mensaje
         titulo_debate = descripcion[:40] if descripcion else (url[:40] if url else 'Recurs')
         post_debate = Mensaje(
             titulo=titulo_debate,
@@ -51,7 +51,6 @@ class CrearRecursoConDebateCasoDeUso:
         )
         post_debate_id = self._mensaje_repo.guardar(post_debate)
 
-        # 2. Crear recurso
         recurso = Recurso(
             descripcion=descripcion,
             url=url,
@@ -64,18 +63,16 @@ class CrearRecursoConDebateCasoDeUso:
         )
         recurso_id = self._recurso_repo.guardar(recurso)
 
-        # 3. Asociar recurso al post debate
         self._mensaje_repo.agregar_recursos(post_debate_id, [recurso_id])
+        # guardar() no persiste post_debat_id en la BD — asignar_post_debate hace el UPDATE
         self._recurso_repo.asignar_post_debate(recurso_id, post_debate_id)
 
-        # 4. Resolver etiquetas
         if etiqueta_nombres_o_ids:
             etiqueta_ids = obtener_o_crear_etiquetas(
                 etiqueta_nombres_o_ids, celda_id, self._etiqueta_repo,
             )
             self._recurso_repo.agregar_etiquetas(recurso_id, etiqueta_ids)
 
-        # 5. Publicar evento
         self._dispatcher.publicar(MensajeCreado(
             mensaje_id=post_debate_id,
             autor_id=autor_id,

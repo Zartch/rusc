@@ -19,10 +19,11 @@ class CeldaYPerfilMiddleware(object):
 
         request.celda = get_object_or_404(Cela, pk=cela_pk)
 
-        if request.user.is_authenticated():
+        request.perfil_celda = UserProfile.objects.filter(
+            user=request.user, cela=request.celda,
+        ).first()
+        if request.perfil_celda is None:
             request.perfil_celda, _ = UserProfile.objects.get_or_create(
                 user=request.user, cela=request.celda,
             )
-        else:
-            request.perfil_celda = None
         return None

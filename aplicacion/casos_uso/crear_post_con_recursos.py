@@ -41,7 +41,6 @@ class CrearPostConRecursosCasoDeUso:
         etiqueta_nombres_o_ids: Optional[list[str]] = None,
         recursos: Optional[list[dict]] = None,
     ) -> ResultadoCrearPost:
-        # 1. Crear entidad de dominio (Pydantic valida invariantes)
         mensaje = Mensaje(
             titulo=titulo,
             texto=texto,
@@ -49,18 +48,14 @@ class CrearPostConRecursosCasoDeUso:
             celda_id=celda_id,
             padre_id=padre_id,
         )
-
-        # 2. Persistir mensaje
         mensaje_id = self._mensaje_repo.guardar(mensaje)
 
-        # 3. Resolver etiquetas
         if etiqueta_nombres_o_ids:
             etiqueta_ids = obtener_o_crear_etiquetas(
                 etiqueta_nombres_o_ids, celda_id, self._etiqueta_repo,
             )
             self._mensaje_repo.agregar_etiquetas(mensaje_id, etiqueta_ids)
 
-        # 4. Procesar recursos
         recurso_ids = []
         for rec_data in (recursos or []):
             url = rec_data.get('url', '').strip()
@@ -86,11 +81,9 @@ class CrearPostConRecursosCasoDeUso:
         if recurso_ids:
             self._mensaje_repo.agregar_recursos(mensaje_id, recurso_ids)
 
-        # 5. Actualizar num_comments en ancestros si es respuesta
         if padre_id is not None:
             self._mensaje_repo.actualizar_num_comments_ancestros(mensaje_id)
 
-        # 6. Publicar evento de dominio
         es_raiz = padre_id is None
         self._dispatcher.publicar(MensajeCreado(
             mensaje_id=mensaje_id,

@@ -1,0 +1,32 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# RUSC — dependencias del proyecto
+# Python 3.10.11
+#
+# ADVERTENCIA: el código Django heredado (cela/, xarxa/, rusc/) usa APIs de
+# Django 1.8 eliminadas en Django 2.0 (urlresolvers, conf.urls.patterns,
+# contrib.contenttypes.generic). Django 1.8 no soporta Python 3.10.
+# La app Django completa requiere migración antes de poder ejecutarse.
+# Los tests de la capa DDD (tests/aplicacion/) sí funcionan con Python 3.10.
+# ─────────────────────────────────────────────────────────────────────────────
+
+# ── Capa DDD (domain/, aplicacion/) ─────────────────────────────────────────
+pydantic>=2.0
+
+# ── Tests ────────────────────────────────────────────────────────────────────
+pytest>=7.0
+pytest-django>=4.5
+
+# ── Django y extensiones (requieren migración del código heredado) ───────────
+# Django 1.8 es la versión original pero incompatible con Python 3.10.
+# Para ejecutar la app en Python 3.10 se necesita Django 3.2+ con refactor previo.
+Django>=1.8,<2.0
+
+django-filter>=0.15,<1.0
+django-tables2>=1.0,<2.0
+django-recaptcha>=1.0,<2.0          # paquete: django-recaptcha, importado como captcha
+django-notifications-hq>=1.0        # importado como notifications
+django-allauth>=0.25,<0.36          # última versión compatible con Django 1.8
+micawber>=0.3
+
+# django-messages está incluido localmente en el repositorio (ver settings.py),
+# no se instala desde PyPI.

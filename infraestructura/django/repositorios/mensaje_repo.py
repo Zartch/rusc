@@ -1,4 +1,5 @@
 from typing import Optional
+from django.db.models import F
 from xarxa.post.models import Post
 from domain.mensaje.entidades import Mensaje
 from domain.moderacion.estados import EstadoModeracion
@@ -32,19 +33,21 @@ class DjangoMensajeRepository:
         )
 
     def obtener_raiz(self, mensaje_id: int) -> int:
-        post = Post.objects.get(pk=mensaje_id)
-        current = post
-        while current.pare is not None:
-            current = current.pare
-        return current.pk
+        current_id = mensaje_id
+        while True:
+            parent_id = Post.objects.filter(pk=current_id).values_list('pare_id', flat=True).first()
+            if parent_id is None:
+                return current_id
+            current_id = parent_id
 
     def actualizar_num_comments_ancestros(self, mensaje_id: int) -> None:
-        post = Post.objects.get(pk=mensaje_id)
-        ancestro = post.pare
-        while ancestro is not None:
-            ancestro.num_comments = ancestro.num_comments + 1
-            ancestro.save()
-            ancestro = ancestro.pare
+        current_id = Post.objects.filter(pk=mensaje_id).values_list('pare_id', flat=True).first()
+        ancestro_ids = []
+        while current_id is not None:
+            ancestro_ids.append(current_id)
+            current_id = Post.objects.filter(pk=current_id).values_list('pare_id', flat=True).first()
+        if ancestro_ids:
+            Post.objects.filter(pk__in=ancestro_ids).update(num_comments=F('num_comments') + 1)
 
     def agregar_etiquetas(self, mensaje_id: int, etiqueta_ids: list[int]) -> None:
         post = Post.objects.get(pk=mensaje_id)

@@ -2,6 +2,7 @@ import pytest
 from aplicacion.casos_uso.moderar_contenido import ModerarContenidoCasoDeUso
 from domain.moderacion.estados import EstadoModeracion
 from domain.moderacion.maquina_estados import TransicionInvalida
+from tests.aplicacion.conftest import FakeDispatcher
 
 
 class FakeContenidoRepo:
@@ -20,14 +21,6 @@ class FakeContenidoRepo:
 
     def obtener_autor_id(self, content_type, object_id):
         return 99
-
-
-class FakeDispatcher:
-    def __init__(self):
-        self.eventos = []
-
-    def publicar(self, evento):
-        self.eventos.append(evento)
 
 
 def make_caso_uso():

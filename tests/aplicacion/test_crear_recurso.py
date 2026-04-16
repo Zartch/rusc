@@ -1,5 +1,6 @@
 import pytest
 from aplicacion.casos_uso.crear_recurso_con_debate import CrearRecursoConDebateCasoDeUso
+from tests.aplicacion.conftest import FakeDispatcher, FakeEtiquetaRepo
 
 
 class FakeMensajeRepo:
@@ -32,22 +33,6 @@ class FakeRecursoRepo:
 
     def agregar_etiquetas(self, recurso_id, etiqueta_ids):
         self._etiquetas[recurso_id] = etiqueta_ids
-
-
-class FakeEtiquetaRepo:
-    def obtener_por_id(self, etiqueta_id, celda_id):
-        return etiqueta_id if etiqueta_id < 50 else None
-
-    def crear(self, nombre, celda_id):
-        return 200
-
-
-class FakeDispatcher:
-    def __init__(self):
-        self.eventos = []
-
-    def publicar(self, evento):
-        self.eventos.append(evento)
 
 
 def make_caso_uso():

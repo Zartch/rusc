@@ -21,6 +21,7 @@ def acceptarRebutjarPost(request, pkpost, action):
     from domain.moderacion.maquina_estados import TransicionInvalida
     from domain.moderacion.eventos import ContenidoAprobado, ContenidoRechazado
     from infraestructura.eventos.dispatcher import EventDispatcher
+    from infraestructura.django.repositorios.contenido_moderado_repo import DjangoContenidoModeradoRepo
 
     cela = get_cela(request)
     posts = Post.objects.filter(cela=cela).exclude(moderacio='A').exclude(moderacio='R')
@@ -29,7 +30,7 @@ def acceptarRebutjarPost(request, pkpost, action):
     dispatcher.registrar(ContenidoAprobado, _handler_notificar_moderacion)
     dispatcher.registrar(ContenidoRechazado, _handler_notificar_moderacion)
 
-    repo = _DjangoContenidoModeradoRepo()
+    repo = DjangoContenidoModeradoRepo()
     caso_uso = ModerarContenidoCasoDeUso(repo=repo, dispatcher=dispatcher)
 
     if action == 'OK':
@@ -59,31 +60,6 @@ def acceptarRebutjarPost(request, pkpost, action):
 
     return render(request, 'moderacio/mode_post.html', {'posts': posts})
 
-
-class _DjangoContenidoModeradoRepo:
-    """Adapter local — traduce el repo genérico a los modelos Django existentes."""
-
-    def obtener_estado(self, content_type, object_id):
-        from domain.moderacion.estados import EstadoModeracion
-        if content_type == 'post':
-            post = Post.objects.get(pk=object_id)
-            return EstadoModeracion(post.moderacio)
-        raise ValueError(f'content_type no soportado: {content_type}')
-
-    def actualizar_estado(self, content_type, object_id, nuevo_estado):
-        if content_type == 'post':
-            Post.objects.filter(pk=object_id).update(moderacio=nuevo_estado.value)
-
-    def agregar_comentario_moderacion(self, content_type, object_id, autor_id, texto):
-        if content_type == 'post':
-            from django.contrib.auth.models import User
-            post = Post.objects.get(pk=object_id)
-            user = User.objects.get(pk=autor_id)
-            post.missModeracio.create(author=user, body=texto)
-
-    def obtener_autor_id(self, content_type, object_id):
-        if content_type == 'post':
-            return Post.objects.get(pk=object_id).autor_id
 
 
 def _handler_notificar_moderacion(evento):

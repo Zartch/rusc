@@ -3,7 +3,14 @@
     "allow": [
       "WebFetch(domain:web.archive.org)",
       "WebFetch(domain:www.coladepez.com)",
-      "WebFetch(domain:lab-rsi.com)"
+      "WebFetch(domain:lab-rsi.com)",
+      "Bash(pip list:*)",
+      "Bash(python -m pytest tests/domain/test_eventos.py -v)",
+      "Bash(git add:*)",
+      "Bash(git commit:*)",
+      "Bash(python:*)",
+      "Bash(git -C \"C:/Users/Zartch/pythonProjects/rusc\" diff master...Rework --stat)",
+      "Bash(git:*)"
     ]
   }
 }
